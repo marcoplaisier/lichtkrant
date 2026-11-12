@@ -3,33 +3,55 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
     <title>{% block title %}Lichtkrant{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <style>
-        * { box-sizing: border-box; }
+        :root {
+            /* The UI is dark only; this themes native controls, pickers and scrollbars to match */
+            color-scheme: dark;
+            --bg: #1a1a2e;
+            --surface: #16213e;
+            --surface-hover: #1a2a4e;
+            --text: #eee;
+            --text-muted: #9ca3af;
+            --label: #aaa;
+            /* Control borders need 3:1 against --surface; --border-subtle is for decorative edges */
+            --border: #6b7280;
+            --border-subtle: #333;
+            --accent: #00ff88;
+            --accent-strong: #00cc6a;
+            --on-accent: #1a1a2e;
+            --danger: #ff6666;
+            --danger-strong: #cc4444;
+            --info: #4488ff;
+            --info-strong: #3366cc;
+            accent-color: var(--accent);
+        }
+        *, *::before, *::after { box-sizing: border-box; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.4;
             max-width: 700px;
             margin: 0 auto;
             padding: 20px;
-            background: #1a1a2e;
-            color: #eee;
-            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100dvh;
         }
         h1 {
             text-align: center;
-            color: #00ff88;
+            color: var(--accent);
             text-shadow: 0 0 10px #00ff8855;
             margin-bottom: 10px;
         }
         h2 {
-            color: #00ff88;
+            color: var(--accent);
             font-size: 1.3em;
             margin-top: 30px;
         }
         nav {
             display: flex;
-            gap: 0;
             margin-bottom: 25px;
             border-radius: 8px;
             overflow: hidden;
@@ -37,105 +59,155 @@
         nav a {
             flex: 1;
             padding: 12px;
-            background: #16213e;
-            color: #aaa;
+            background: var(--surface);
+            color: var(--label);
             text-decoration: none;
             text-align: center;
             font-size: 14px;
             font-weight: bold;
-            transition: all 0.2s;
+            transition: background-color 0.2s, color 0.2s;
         }
-        nav a:hover { background: #1a2a4e; color: #ccc; }
-        nav a.active {
-            background: #00ff88;
-            color: #1a1a2e;
+        nav a:hover { background: var(--surface-hover); color: #ccc; }
+        nav a[aria-current="page"] {
+            background: var(--accent);
+            color: var(--on-accent);
         }
+        /* The nav clips overflow for its rounded corners, so draw the ring inside the link */
+        nav a:focus-visible { outline-offset: -5px; }
+        nav a[aria-current="page"]:focus-visible { outline-color: var(--on-accent); }
+
+        :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+            outline: 3px solid var(--accent);
+            outline-offset: 2px;
+        }
+
         .form-group { margin-bottom: 20px; }
-        label {
+        label, legend {
             display: block;
             margin-bottom: 8px;
             font-weight: bold;
-            color: #aaa;
+            color: var(--label);
         }
-        input[type="text"], select {
+        fieldset {
+            border: 0;
+            margin: 0;
+            padding: 0;
+            min-inline-size: 0;
+        }
+        legend { padding: 0; }
+        input, select, textarea {
+            font: inherit;
+            /* At least 16px, so iOS does not zoom in when a field gets focus */
+            font-size: max(1rem, 1em);
+        }
+        input[type="text"], input[type="datetime-local"], select {
             width: 100%;
             padding: 12px;
-            border: 2px solid #333;
+            border: 2px solid var(--border);
             border-radius: 8px;
-            background: #16213e;
+            background: var(--surface);
             color: #fff;
-            font-size: 16px;
         }
-        input[type="text"]:focus, select:focus {
-            outline: none;
-            border-color: #00ff88;
-        }
-        input[type="range"] { width: 100%; }
         input[type="number"] {
             padding: 8px;
-            border: 2px solid #333;
+            border: 2px solid var(--border);
             border-radius: 8px;
-            background: #16213e;
+            background: var(--surface);
             color: #fff;
-            font-size: 14px;
         }
-        input[type="number"]:focus {
-            outline: none;
-            border-color: #00ff88;
-        }
+        :is(input, select):focus { border-color: var(--accent); }
+        input[type="range"] { width: 100%; }
         button, .btn {
             padding: 15px;
-            background: linear-gradient(135deg, #00ff88, #00cc6a);
+            background: linear-gradient(135deg, var(--accent), var(--accent-strong));
             border: none;
             border-radius: 8px;
-            color: #1a1a2e;
+            color: var(--on-accent);
+            font: inherit;
             font-size: 16px;
             font-weight: bold;
             cursor: pointer;
-            transition: transform 0.1s;
         }
-        button:hover, .btn:hover { transform: scale(1.02); }
-        button:active, .btn:active { transform: scale(0.98); }
+        @media (prefers-reduced-motion: no-preference) {
+            button, .btn { transition: scale 0.1s; }
+            button:hover, .btn:hover { scale: 1.02; }
+            button:active, .btn:active { scale: 0.98; }
+        }
+        button:disabled { opacity: 0.4; cursor: not-allowed; scale: none; }
         .btn-full { width: 100%; }
         .btn-small { padding: 8px 12px; font-size: 12px; }
-        .btn-danger { background: linear-gradient(135deg, #ff6666, #cc4444); }
+        .btn-danger { background: linear-gradient(135deg, var(--danger), var(--danger-strong)); }
         .btn-secondary { background: linear-gradient(135deg, #666, #444); color: #fff; }
-        .btn-info { background: linear-gradient(135deg, #4488ff, #3366cc); color: #fff; }
+        .btn-info { background: linear-gradient(135deg, var(--info), var(--info-strong)); color: #fff; }
+
+        /* Status regions stay rendered while empty, so screen readers announce text put into them */
         .status {
             text-align: center;
             margin-top: 20px;
             padding: 10px;
             border-radius: 8px;
         }
-        .status.success { background: #00ff8833; color: #00ff88; }
-        .status.error { background: #ff006633; color: #ff6666; }
-        .speed-presets { display: flex; gap: 6px; flex-wrap: wrap; }
-        .speed-preset {
+        .status:empty { margin: 0; padding: 0; }
+        .status.success { background: #00ff8833; color: var(--accent); }
+        .status.error { background: #ff006633; color: var(--danger); }
+
+        .visually-hidden:where(:not(:focus-within, :active)) {
+            position: absolute !important;
+            clip-path: inset(50%) !important;
+            overflow: hidden !important;
+            width: 1px !important;
+            height: 1px !important;
+            margin: -1px !important;
+            padding: 0 !important;
+            border: 0 !important;
+            white-space: nowrap !important;
+        }
+
+        /* Segmented choice: real radio buttons, drawn as a row of buttons */
+        .segmented { display: flex; gap: 6px; flex-wrap: wrap; }
+        .segmented label {
             flex: 1;
             min-width: 90px;
+            margin: 0;
             padding: 12px 6px;
-            background: #16213e;
-            border: 2px solid #333;
-            color: #aaa;
+            background: var(--surface);
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            color: var(--label);
             font-size: 14px;
+            text-align: center;
+            cursor: pointer;
         }
-        .speed-preset.selected {
-            background: #00ff88;
-            border-color: #00ff88;
-            color: #1a1a2e;
+        .segmented label:has(:checked) {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--on-accent);
+        }
+        .segmented label:has(:focus-visible) {
+            outline: 3px solid var(--accent);
+            outline-offset: 2px;
         }
         .speed-advanced-toggle {
             margin-top: 8px;
             padding: 4px 0;
             background: none;
-            color: #9ca3af;
+            color: var(--text-muted);
             font-size: 13px;
             font-weight: normal;
             text-decoration: underline;
         }
-        .speed-advanced { margin-top: 8px; }
+        .speed-advanced {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+        .speed-advanced[hidden] { display: none; }
+        .speed-advanced label { margin: 0; font-size: 13px; }
         .speed-advanced input { width: 100px; }
-        .speed-hint { color: #9ca3af; font-size: 13px; margin-left: 8px; }
+        .speed-hint { color: var(--text-muted); font-size: 13px; }
+
         .badge {
             display: inline-block;
             padding: 2px 8px;
@@ -143,11 +215,11 @@
             font-size: 11px;
             margin-right: 4px;
         }
-        .badge-color { background: #333; }
+        .badge-color { background: var(--border-subtle); }
         .empty-state {
             text-align: center;
             padding: 40px;
-            color: #9ca3af;
+            color: var(--text-muted);
         }
         .checkbox-group {
             display: flex;
@@ -155,6 +227,7 @@
             gap: 10px;
         }
         .checkbox-group input[type="checkbox"] { width: 20px; height: 20px; }
+        .checkbox-group label { margin: 0; }
         .segment-color-indicator {
             display: inline-block;
             padding: 1px 6px;
@@ -168,23 +241,56 @@
             color: #cc88ff;
         }
         .card {
-            background: #16213e;
+            background: var(--surface);
             border-radius: 8px;
             padding: 20px;
             margin-bottom: 15px;
         }
+        .plain-list { list-style: none; margin: 0; padding: 0; }
+
+        dialog {
+            max-width: min(400px, calc(100dvw - 32px));
+            padding: 20px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            background: var(--surface);
+            color: var(--text);
+        }
+        dialog h2 { margin-top: 0; }
+        dialog::backdrop {
+            background: rgb(0 0 0 / 0.6);
+            overflow: hidden;
+            overscroll-behavior: contain;
+        }
+        dialog:modal { overscroll-behavior: contain; }
+        .dialog-actions { display: flex; gap: 10px; justify-content: flex-end; }
+        .dialog-actions button { padding: 10px 16px; font-size: 14px; }
         {% block extra_style %}{% endblock %}
     </style>
 </head>
 <body>
-    <h1>Lichtkrant</h1>
-    <nav>
-        <a href="/" {% if active_page == 'dashboard' %}class="active"{% endif %}>Dashboard</a>
-        <a href="/texts/" {% if active_page == 'texts' %}class="active"{% endif %}>Texts</a>
-        <a href="/queue/" {% if active_page == 'queue' %}class="active"{% endif %}>Queue</a>
-        <a href="/config/" {% if active_page == 'config' %}class="active"{% endif %}>Configuration</a>
-    </nav>
-    {% block content %}{% endblock %}
+    <header>
+        <h1>Lichtkrant</h1>
+        <nav aria-label="Primary">
+            <a href="/" {% if active_page == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+            <a href="/texts/" {% if active_page == 'texts' %}aria-current="page"{% endif %}>Texts</a>
+            <a href="/queue/" {% if active_page == 'queue' %}aria-current="page"{% endif %}>Queue</a>
+            <a href="/config/" {% if active_page == 'config' %}aria-current="page"{% endif %}>Configuration</a>
+        </nav>
+    </header>
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+
+    <dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage" closedby="any">
+        <h2 id="confirmTitle"></h2>
+        <p id="confirmMessage"></p>
+        <form method="dialog" class="dialog-actions">
+            <button value="cancel" class="btn-secondary" autofocus>Cancel</button>
+            <button value="confirm" class="btn-danger" id="confirmButton"></button>
+        </form>
+    </dialog>
+
     <script>
         const COLOR_CSS = {
             NONE: '#000', GREEN: '#0f0', RED: '#f44', BLUE: '#48f',
@@ -201,11 +307,31 @@
             return text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
 
+        // `el` is a role="status" region that stays in the DOM; emptying it hides it.
+        const statusTimers = new Map();
         function showStatus(el, success, message) {
-            el.style.display = 'block';
+            clearTimeout(statusTimers.get(el));
             el.className = 'status ' + (success ? 'success' : 'error');
             el.textContent = message;
-            setTimeout(() => { el.style.display = 'none'; }, 3000);
+            statusTimers.set(el, setTimeout(() => { el.textContent = ''; }, 3000));
+        }
+
+        // Ask for confirmation in a native modal dialog. Resolves to true when confirmed.
+        function confirmAction({ title, message, confirmLabel }) {
+            const dialog = document.getElementById('confirmDialog');
+            document.getElementById('confirmTitle').textContent = title;
+            document.getElementById('confirmMessage').textContent = message;
+            document.getElementById('confirmButton').textContent = confirmLabel;
+            dialog.returnValue = '';
+            dialog.showModal();
+            return new Promise(resolve => {
+                dialog.addEventListener('close', () => {
+                    // Esc and clicks outside set no value; treat them as cancel
+                    const confirmed = dialog.returnValue === 'confirm';
+                    dialog.returnValue = '';
+                    resolve(confirmed);
+                }, { once: true });
+            });
         }
 
         // Scroll speed presets. The display takes a delay between scroll
@@ -229,48 +355,52 @@
         function initSpeedPicker(container, inputId) {
             container.innerHTML = `
                 <input type="hidden" id="${inputId}" name="speed" value="${DEFAULT_SPEED}">
-                <div class="speed-presets" role="group" aria-label="Scroll speed">
-                    ${SPEED_PRESETS.map(p =>
-                        `<button type="button" class="speed-preset" data-value="${p.value}">${p.label}</button>`
-                    ).join('')}
-                </div>
-                <button type="button" class="speed-advanced-toggle">Advanced</button>
-                <div class="speed-advanced" style="display: none;">
-                    <input type="number" min="1" max="255" value="${DEFAULT_SPEED}" aria-label="Exact scroll delay">
-                    <span class="speed-hint">Exact delay: 1 is fastest, 255 is slowest</span>
+                <fieldset>
+                    <legend>Scroll speed</legend>
+                    <div class="segmented">
+                        ${SPEED_PRESETS.map(p => `
+                            <label><input type="radio" class="visually-hidden" name="${inputId}-preset" value="${p.value}">${p.label}</label>
+                        `).join('')}
+                    </div>
+                </fieldset>
+                <button type="button" class="speed-advanced-toggle" aria-expanded="false" aria-controls="${inputId}-advanced">Advanced</button>
+                <div class="speed-advanced" id="${inputId}-advanced" hidden>
+                    <label for="${inputId}-exact">Exact delay</label>
+                    <input type="number" id="${inputId}-exact" min="1" max="255" value="${DEFAULT_SPEED}" aria-describedby="${inputId}-hint">
+                    <span class="speed-hint" id="${inputId}-hint">1 is fastest, 255 is slowest</span>
                 </div>
             `;
             const hidden = container.querySelector('input[type="hidden"]');
-            const buttons = container.querySelectorAll('.speed-preset');
+            const radios = container.querySelectorAll('input[type="radio"]');
+            const toggle = container.querySelector('.speed-advanced-toggle');
             const advanced = container.querySelector('.speed-advanced');
             const exact = advanced.querySelector('input');
 
-            function highlight(value) {
-                buttons.forEach(b => {
-                    const selected = parseInt(b.dataset.value) === value;
-                    b.classList.toggle('selected', selected);
-                    b.setAttribute('aria-pressed', selected);
-                });
+            function showAdvanced(open) {
+                advanced.hidden = !open;
+                toggle.setAttribute('aria-expanded', open);
+            }
+
+            // Check the matching preset, or none for a custom value
+            function select(value) {
+                radios.forEach(r => { r.checked = parseInt(r.value) === value; });
             }
 
             function set(value) {
                 hidden.value = value;
                 exact.value = value;
-                highlight(value);
+                select(value);
                 // Show the exact value when it matches no preset
-                const isPreset = SPEED_PRESETS.some(p => p.value === value);
-                if (!isPreset) advanced.style.display = 'block';
+                if (!SPEED_PRESETS.some(p => p.value === value)) showAdvanced(true);
             }
 
-            buttons.forEach(b => b.addEventListener('click', () => set(parseInt(b.dataset.value))));
-            container.querySelector('.speed-advanced-toggle').addEventListener('click', () => {
-                advanced.style.display = advanced.style.display === 'none' ? 'block' : 'none';
-            });
+            radios.forEach(r => r.addEventListener('change', () => set(parseInt(r.value))));
+            toggle.addEventListener('click', () => showAdvanced(advanced.hidden));
             exact.addEventListener('input', () => {
                 const value = parseInt(exact.value);
                 if (value >= 1 && value <= 255) {
                     hidden.value = value;
-                    highlight(value);
+                    select(value);
                 }
             });
 

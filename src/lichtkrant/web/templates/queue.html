@@ -6,113 +6,134 @@
 {% block extra_style %}
     .queue-layout {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         gap: 20px;
     }
     @media (max-width: 600px) {
         .queue-layout {
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr);
         }
     }
     .panel {
-        background: #16213e;
+        background: var(--surface);
         border-radius: 8px;
         padding: 15px;
         min-height: 200px;
     }
-    .panel h3 {
+    .panel h2 {
         margin-top: 0;
-        color: #aaa;
+        color: var(--label);
         font-size: 14px;
         text-transform: uppercase;
         letter-spacing: 1px;
     }
     .available-item, .queue-item {
-        background: #1a1a2e;
-        border: 2px solid #333;
+        background: var(--bg);
+        border: 2px solid var(--border-subtle);
         border-radius: 6px;
         padding: 10px;
         margin-bottom: 8px;
-        cursor: grab;
         transition: border-color 0.2s, opacity 0.2s;
+        scroll-margin: 8px;
     }
-    .available-item:hover, .queue-item:hover {
-        border-color: #00ff88;
+    .available-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        cursor: grab;
     }
-    .available-item.dragging, .queue-item.dragging {
-        opacity: 0.4;
-    }
+    .available-item > div { flex: 1; min-width: 0; }
+    .available-item:hover, .queue-item:hover { border-color: var(--accent); }
+    .available-item.dragging, .queue-item.dragging { opacity: 0.4; }
     .queue-item {
         display: flex;
         align-items: center;
         gap: 10px;
+        view-transition-name: match-element;
     }
+    .queue-item.drop-before { border-top-color: var(--accent); }
+    .queue-item.drop-after { border-bottom-color: var(--accent); }
     .queue-item .queue-item-content {
         flex: 1;
         min-width: 0;
     }
     .queue-item .queue-item-pos {
-        color: #9ca3af;
+        color: var(--text-muted);
         font-size: 12px;
         font-family: monospace;
         flex-shrink: 0;
     }
-    .queue-item .btn-remove-queue {
-        padding: 4px 8px;
-        font-size: 12px;
+    .queue-item-actions {
+        display: flex;
+        gap: 4px;
         flex-shrink: 0;
+    }
+    .queue-item-actions button, .available-item button {
+        min-width: 32px;
+        padding: 6px 8px;
+        font-size: 12px;
     }
     .item-title {
         font-size: 13px;
-        word-break: break-word;
+        overflow-wrap: anywhere;
     }
     .item-meta {
         font-size: 11px;
-        color: #9ca3af;
+        color: var(--text-muted);
         margin-top: 4px;
     }
     .drop-zone {
-        border: 2px dashed #333;
+        border: 2px dashed var(--border-subtle);
         border-radius: 6px;
         padding: 20px;
         text-align: center;
-        color: #9ca3af;
+        color: var(--text-muted);
         transition: border-color 0.2s, background 0.2s;
     }
+    .drop-zone[hidden] { display: none; }
     .drop-zone.drag-over {
-        border-color: #00ff88;
+        border-color: var(--accent);
         background: #00ff8811;
     }
     .drag-handle {
         cursor: grab;
-        color: #9ca3af;
+        color: var(--text-muted);
         font-size: 16px;
         flex-shrink: 0;
+        -webkit-user-select: none;
         user-select: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        ::view-transition-group(*),
+        ::view-transition-old(*),
+        ::view-transition-new(*) {
+            animation: none;
+        }
     }
 {% endblock %}
 
 {% block content %}
 <div class="queue-layout">
-    <div class="panel">
-        <h3>Available Texts</h3>
+    <section class="panel" aria-labelledby="availableTitle">
+        <h2 id="availableTitle">Available Texts</h2>
         <div id="availableTexts">
             <div class="empty-state" style="padding: 20px;">Loading...</div>
         </div>
-    </div>
+    </section>
 
-    <div class="panel">
-        <h3>Display Queue</h3>
+    <section class="panel" aria-labelledby="queueTitle">
+        <h2 id="queueTitle" tabindex="-1">Display Queue</h2>
         <div id="queueList">
             <div class="empty-state" style="padding: 20px;">Loading...</div>
         </div>
-        <div id="dropZone" class="drop-zone" style="display: none;">
+        <div id="dropZone" class="drop-zone" hidden>
             Drop text here to add to queue
         </div>
-    </div>
+    </section>
 </div>
 
-<div id="queueStatus" class="status" style="display: none;"></div>
+<div id="queueStatus" class="status" role="status"></div>
+<p id="moveAnnouncer" class="visually-hidden" role="status"></p>
 {% endblock %}
 
 {% block extra_script %}
@@ -120,10 +141,35 @@
     const queueList = document.getElementById('queueList');
     const dropZone = document.getElementById('dropZone');
     const queueStatus = document.getElementById('queueStatus');
+    const moveAnnouncer = document.getElementById('moveAnnouncer');
 
     let draggedTextId = null;
     let draggedQueueEntryId = null;
     let draggedElement = null;
+
+    // Move an existing node; moveBefore() keeps focus and state, before() is the fallback
+    function moveNode(container, node, reference) {
+        if ('moveBefore' in Element.prototype) container.moveBefore(node, reference);
+        else container.insertBefore(node, reference);
+    }
+
+    // Animate a DOM reorder where view transitions exist; the reorder itself never depends on it
+    function withTransition(update) {
+        const scope = queueList.startViewTransition ? queueList : document;
+        if (!scope.startViewTransition) {
+            update();
+            return Promise.resolve();
+        }
+        return scope.startViewTransition(update).updateCallbackDone;
+    }
+
+    // Announce once per move, after the focus re-announcement has finished
+    let announceTimer;
+    function announce(message) {
+        clearTimeout(announceTimer);
+        moveAnnouncer.textContent = '';
+        announceTimer = setTimeout(() => { moveAnnouncer.textContent = message; }, 500);
+    }
 
     // Load available texts
     async function loadAvailableTexts() {
@@ -138,18 +184,20 @@
 
     function renderAvailableTexts(texts) {
         if (texts.length === 0) {
-            availableTexts.innerHTML = '<div class="empty-state" style="padding: 20px;">No texts. <a href="/texts/" style="color: #00ff88;">Create one</a></div>';
+            availableTexts.innerHTML = '<div class="empty-state" style="padding: 20px;">No texts. <a href="/texts/" style="color: var(--accent);">Create one</a></div>';
             return;
         }
 
-        availableTexts.innerHTML = texts.map(t => `
-            <div class="available-item" draggable="true" data-text-id="${t.id}">
-                <div class="item-title">${renderSegmentBadges(t.segments)}</div>
-                <div class="item-meta">#${t.id} | ${t.font} | Speed: ${speedLabel(t.speed)}</div>
-            </div>
-        `).join('');
+        availableTexts.innerHTML = `<ul class="plain-list" role="list">${texts.map(t => `
+            <li class="available-item" draggable="true" data-text-id="${t.id}">
+                <div>
+                    <div class="item-title">${renderSegmentBadges(t.segments)}</div>
+                    <div class="item-meta">#${t.id} | ${t.font} | Speed: ${speedLabel(t.speed)}</div>
+                </div>
+                <button type="button" class="btn btn-small" data-action="add">Add <span class="visually-hidden">text #${t.id} to queue</span></button>
+            </li>
+        `).join('')}</ul>`;
 
-        // Attach drag events
         availableTexts.querySelectorAll('.available-item').forEach(item => {
             item.addEventListener('dragstart', (e) => {
                 draggedTextId = parseInt(item.dataset.textId);
@@ -167,6 +215,11 @@
         });
     }
 
+    availableTexts.addEventListener('click', (e) => {
+        const button = e.target.closest('button[data-action="add"]');
+        if (button) addToQueue(parseInt(button.closest('.available-item').dataset.textId));
+    });
+
     // Load queue
     async function loadQueue() {
         try {
@@ -178,36 +231,58 @@
         }
     }
 
+    function queueItems() {
+        return Array.from(queueList.querySelectorAll('.queue-item'));
+    }
+
+    // Number the items and disable moves past either end
+    function refreshPositions() {
+        const items = queueItems();
+        items.forEach((item, i) => {
+            item.querySelector('.queue-item-pos').textContent = i + 1;
+            item.querySelector('[data-action="up"]').disabled = i === 0;
+            item.querySelector('[data-action="down"]').disabled = i === items.length - 1;
+        });
+    }
+
     function renderQueue(queue) {
-        dropZone.style.display = 'block';
+        dropZone.hidden = false;
 
         if (queue.length === 0) {
-            queueList.innerHTML = '<div class="empty-state" style="padding: 20px;">Queue is empty. Drag texts here!</div>';
+            queueList.innerHTML = '<div class="empty-state" style="padding: 20px;">Queue is empty. Add or drag texts here!</div>';
             return;
         }
 
-        queueList.innerHTML = queue.map((entry, idx) => `
-            <div class="queue-item" draggable="true" data-entry-id="${entry.id}" data-position="${entry.position}">
-                <span class="drag-handle">::</span>
+        queueList.innerHTML = `<ol class="plain-list" role="list" id="queueOrder">${queue.map(entry => `
+            <li class="queue-item" data-entry-id="${entry.id}" data-text-id="${entry.text.id}">
+                <span class="drag-handle" draggable="true" aria-hidden="true">::</span>
+                <span class="queue-item-pos" aria-hidden="true"></span>
                 <div class="queue-item-content">
                     <div class="item-title">${renderSegmentBadges(entry.text.segments)}</div>
                     <div class="item-meta">#${entry.text.id} | ${entry.text.font} | Speed: ${speedLabel(entry.text.speed)}</div>
                 </div>
-                <button class="btn btn-small btn-danger btn-remove-queue" onclick="removeFromQueue(${entry.id})">X</button>
-            </div>
-        `).join('');
+                <div class="queue-item-actions">
+                    <button type="button" class="btn-secondary" data-action="up"><span aria-hidden="true">↑</span><span class="visually-hidden">Move text #${entry.text.id} up</span></button>
+                    <button type="button" class="btn-secondary" data-action="down"><span aria-hidden="true">↓</span><span class="visually-hidden">Move text #${entry.text.id} down</span></button>
+                    <button type="button" class="btn-danger btn-remove-queue" data-action="remove"><span aria-hidden="true">X</span><span class="visually-hidden">Remove text #${entry.text.id} from queue</span></button>
+                </div>
+            </li>
+        `).join('')}</ol>`;
+        refreshPositions();
 
-        // Attach drag events for reordering
-        queueList.querySelectorAll('.queue-item').forEach(item => {
-            item.addEventListener('dragstart', (e) => {
+        // Pointer drag starts on the handle only, so item text stays selectable
+        queueItems().forEach(item => {
+            const handle = item.querySelector('.drag-handle');
+            handle.addEventListener('dragstart', (e) => {
                 draggedQueueEntryId = parseInt(item.dataset.entryId);
                 draggedTextId = null;
                 draggedElement = item;
                 item.classList.add('dragging');
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData('text/plain', draggedQueueEntryId);
+                e.dataTransfer.setDragImage(item, 10, 10);
             });
-            item.addEventListener('dragend', () => {
+            handle.addEventListener('dragend', () => {
                 item.classList.remove('dragging');
                 draggedQueueEntryId = null;
                 draggedElement = null;
@@ -218,64 +293,88 @@
                 if (draggedQueueEntryId !== null) {
                     e.dataTransfer.dropEffect = 'move';
                     clearDropIndicators();
-                    const rect = item.getBoundingClientRect();
-                    const midY = rect.top + rect.height / 2;
-                    if (e.clientY < midY) {
-                        item.style.borderTop = '2px solid #00ff88';
-                    } else {
-                        item.style.borderBottom = '2px solid #00ff88';
-                    }
+                    item.classList.add(dropsBefore(item, e) ? 'drop-before' : 'drop-after');
                 }
             });
             item.addEventListener('dragleave', () => {
-                item.style.borderTop = '';
-                item.style.borderBottom = '';
+                item.classList.remove('drop-before', 'drop-after');
             });
             item.addEventListener('drop', async (e) => {
                 e.preventDefault();
                 clearDropIndicators();
-
-                if (draggedQueueEntryId !== null && draggedElement !== item) {
-                    // Reorder: compute new positions
-                    const items = Array.from(queueList.querySelectorAll('.queue-item'));
-                    const fromIdx = items.indexOf(draggedElement);
-                    const toIdx = items.indexOf(item);
-                    const rect = item.getBoundingClientRect();
-                    const midY = rect.top + rect.height / 2;
-                    let insertIdx = e.clientY < midY ? toIdx : toIdx + 1;
-
-                    // Rearrange in DOM order
-                    items.splice(fromIdx, 1);
-                    if (insertIdx > fromIdx) insertIdx--;
-                    items.splice(insertIdx, 0, draggedElement);
-
-                    // Build new position list
-                    const entries = items.map((el, i) => ({
-                        id: parseInt(el.dataset.entryId),
-                        position: (i + 1) * 10,
-                    }));
-
-                    try {
-                        await fetch('/api/queue', {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ entries }),
-                        });
-                        loadQueue();
-                    } catch (err) {
-                        showStatus(queueStatus, false, 'Failed to reorder');
-                    }
-                }
+                if (draggedQueueEntryId === null || draggedElement === item) return;
+                const moved = draggedElement;
+                const reference = dropsBefore(item, e) ? item : item.nextElementSibling;
+                if (reference === moved || reference === moved.nextElementSibling) return;
+                await withTransition(() => {
+                    moveNode(item.parentElement, moved, reference);
+                    refreshPositions();
+                });
+                announcePosition(moved);
+                saveOrder();
             });
         });
     }
 
-    function clearDropIndicators() {
-        queueList.querySelectorAll('.queue-item').forEach(item => {
-            item.style.borderTop = '';
-            item.style.borderBottom = '';
-        });
+    function dropsBefore(item, e) {
+        const rect = item.getBoundingClientRect();
+        return e.clientY < rect.top + rect.height / 2;
     }
+
+    function clearDropIndicators() {
+        queueItems().forEach(item => item.classList.remove('drop-before', 'drop-after'));
+    }
+
+    function announcePosition(item) {
+        const items = queueItems();
+        announce(`Text #${item.dataset.textId} moved to position ${items.indexOf(item) + 1} of ${items.length}`);
+    }
+
+    // Persist the order currently shown; reload from the server if that fails
+    async function saveOrder() {
+        const entries = queueItems().map((el, i) => ({
+            id: parseInt(el.dataset.entryId),
+            position: (i + 1) * 10,
+        }));
+        try {
+            const response = await fetch('/api/queue', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ entries }),
+            });
+            if (!response.ok) throw new Error('reorder failed');
+        } catch (err) {
+            showStatus(queueStatus, false, 'Failed to reorder');
+            loadQueue();
+        }
+    }
+
+    async function moveEntry(item, button, delta) {
+        const items = queueItems();
+        const target = items.indexOf(item) + delta;
+        if (target < 0 || target >= items.length) return;
+        const reference = delta < 0 ? items[target] : items[target].nextElementSibling;
+        await withTransition(() => {
+            moveNode(item.parentElement, item, reference);
+            refreshPositions();
+            item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        });
+        // Keep focus on the pressed button, or its partner if this one hit the end
+        const other = item.querySelector(`[data-action="${delta < 0 ? 'down' : 'up'}"]`);
+        (button.disabled ? other : button).focus({ preventScroll: true });
+        announcePosition(item);
+        saveOrder();
+    }
+
+    queueList.addEventListener('click', (e) => {
+        const button = e.target.closest('button[data-action]');
+        if (!button) return;
+        const item = button.closest('.queue-item');
+        const action = button.dataset.action;
+        if (action === 'up') moveEntry(item, button, -1);
+        else if (action === 'down') moveEntry(item, button, 1);
+        else if (action === 'remove') removeFromQueue(item);
+    });
 
     // Drop zone for adding from available texts
     dropZone.addEventListener('dragover', (e) => {
@@ -318,7 +417,7 @@
                 body: JSON.stringify({ text_id: textId }),
             });
             if (response.ok) {
-                showStatus(queueStatus, true, 'Added to queue!');
+                showStatus(queueStatus, true, `Text #${textId} added to queue`);
                 loadQueue();
             } else {
                 const result = await response.json();
@@ -329,12 +428,18 @@
         }
     }
 
-    async function removeFromQueue(entryId) {
+    async function removeFromQueue(item) {
+        const index = queueItems().indexOf(item);
         try {
-            const response = await fetch(`/api/queue/${entryId}`, { method: 'DELETE' });
+            const response = await fetch(`/api/queue/${item.dataset.entryId}`, { method: 'DELETE' });
             if (response.ok) {
-                showStatus(queueStatus, true, 'Removed from queue');
-                loadQueue();
+                showStatus(queueStatus, true, `Text #${item.dataset.textId} removed from queue`);
+                await loadQueue();
+                // The pressed button is gone: focus the entry that took its place
+                const items = queueItems();
+                const next = items[Math.min(index, items.length - 1)];
+                if (next) next.querySelector('[data-action="remove"]').focus();
+                else document.getElementById('queueTitle').focus();
             } else {
                 showStatus(queueStatus, false, 'Failed to remove');
             }

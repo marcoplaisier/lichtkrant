@@ -13,11 +13,11 @@
     </div>
 </div>
 
-<h2>Direct Send</h2>
-<form id="messageForm">
+<h2 id="directSendTitle">Direct Send</h2>
+<form id="messageForm" aria-labelledby="directSendTitle">
     <div class="form-group">
         <label for="text">Message</label>
-        <input type="text" id="text" name="text" placeholder="Enter your message..." maxlength="200" required>
+        <input type="text" id="text" name="text" placeholder="Enter your message..." maxlength="200" required enterkeyhint="send">
     </div>
 
     <div class="form-group">
@@ -57,15 +57,12 @@
         </select>
     </div>
 
-    <div class="form-group">
-        <label>Scroll Speed</label>
-        <div id="speedPicker"></div>
-    </div>
+    <div class="form-group" id="speedPicker"></div>
 
     <button type="submit" class="btn-full">Send to Display</button>
 </form>
 
-<div id="status" class="status" style="display: none;"></div>
+<div id="status" class="status" role="status"></div>
 {% endblock %}
 
 {% block extra_script %}
@@ -77,12 +74,12 @@
             const queue = data.queue || [];
             const el = document.getElementById('queueStatus');
             if (queue.length === 0) {
-                el.innerHTML = '<p style="color: #9ca3af;">Queue is empty. Add texts to the queue to start playback.</p>';
+                el.innerHTML = '<p style="color: var(--text-muted);">Queue is empty. Add texts to the queue to start playback.</p>';
             } else {
                 el.innerHTML = `<p><strong>${queue.length}</strong> text${queue.length !== 1 ? 's' : ''} in queue</p>`;
             }
         } catch (err) {
-            document.getElementById('queueStatus').innerHTML = '<p style="color: #ff6666;">Failed to load queue status</p>';
+            document.getElementById('queueStatus').innerHTML = '<p style="color: var(--danger);">Failed to load queue status</p>';
         }
     }
     loadQueueStatus();

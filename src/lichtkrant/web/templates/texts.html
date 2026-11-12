@@ -6,20 +6,20 @@
 {% block extra_style %}
     .text-list { margin-top: 20px; }
     .text-item {
-        background: #16213e;
+        background: var(--surface);
         border-radius: 8px;
         padding: 15px;
         margin-bottom: 10px;
-        border-left: 4px solid #00ff88;
+        border-left: 4px solid var(--accent);
     }
     .text-content {
         font-size: 16px;
         margin-bottom: 10px;
-        word-break: break-word;
+        overflow-wrap: anywhere;
     }
     .text-meta {
         font-size: 12px;
-        color: #9ca3af;
+        color: var(--text-muted);
         margin-bottom: 10px;
     }
     .text-actions {
@@ -29,39 +29,31 @@
     }
     .segment-row {
         display: flex;
-        gap: 8px;
-        margin-bottom: 8px;
-        align-items: flex-start;
-        flex-wrap: wrap;
-    }
-    .segment-row .segment-main {
-        display: flex;
         flex-direction: column;
         gap: 8px;
-        width: 100%;
+        margin-bottom: 16px;
     }
-    .segment-row .segment-main .seg-top-row {
+    .segment-row .seg-top-row {
         display: flex;
         gap: 8px;
         align-items: center;
     }
-    .segment-row .segment-main select.seg-type {
+    .segment-row select.seg-type {
         flex: 1;
         min-width: 0;
     }
-    .segment-row .segment-main .btn-remove {
+    .segment-row .btn-remove {
         padding: 10px 12px;
         font-size: 14px;
         flex-shrink: 0;
     }
-    .segment-row .segment-main input[type="text"] { width: 100%; }
-    .segment-row .segment-main select.seg-color { width: 100%; }
     .segment-row .segment-extra {
         display: flex;
         gap: 8px;
-        width: 100%;
         align-items: center;
+        flex-wrap: wrap;
     }
+    .segment-row .segment-extra[hidden] { display: none; }
     .segment-row .segment-extra label {
         margin: 0;
         font-size: 12px;
@@ -77,21 +69,20 @@
         padding: 10px;
         font-size: 13px;
         width: 100%;
-        margin-bottom: 20px;
     }
 {% endblock %}
 
 {% block content %}
-<h2 style="margin-top: 0;">Create / Edit Text</h2>
+<h2 id="formTitle" style="margin-top: 0;">Create / Edit Text</h2>
 
-<form id="textForm">
+<form id="textForm" aria-labelledby="formTitle">
     <input type="hidden" id="editId" value="">
 
-    <div class="form-group">
-        <label>Text Segments</label>
+    <fieldset class="form-group">
+        <legend>Text segments</legend>
         <div id="segmentsContainer"></div>
         <button type="button" class="btn-add-segment btn-secondary" id="addSegmentBtn">+ Add Segment</button>
-    </div>
+    </fieldset>
 
     <div class="form-group">
         <label for="textBackground">Background</label>
@@ -116,18 +107,15 @@
         </select>
     </div>
 
-    <div class="form-group">
-        <label>Scroll Speed</label>
-        <div id="textSpeedPicker"></div>
-    </div>
+    <div class="form-group" id="textSpeedPicker"></div>
 
     <button type="submit" class="btn-full" id="submitBtn">Add Text</button>
-    <button type="button" class="btn-full btn-secondary" id="cancelEdit" style="display: none; margin-top: 10px;">Cancel Edit</button>
+    <button type="button" class="btn-full btn-secondary" id="cancelEdit" hidden style="margin-top: 10px;">Cancel Edit</button>
 </form>
 
-<div id="textStatus" class="status" style="display: none;"></div>
+<div id="textStatus" class="status" role="status"></div>
 
-<h2>Stored Texts</h2>
+<h2 id="storedTitle" tabindex="-1">Stored Texts</h2>
 <div id="textList" class="text-list">
     <div class="empty-state">Loading...</div>
 </div>
@@ -157,60 +145,69 @@
 
     const speedPicker = initSpeedPicker(document.getElementById('textSpeedPicker'), 'textSpeed');
 
+    // Gives every generated control a unique id, so its label can point at it
+    let segmentCounter = 0;
+
     function updateSegmentFields(row) {
         const type = row.querySelector('.seg-type').value;
         const textInput = row.querySelector('.seg-text');
         const colorSelect = row.querySelector('.seg-color');
         const extraDiv = row.querySelector('.segment-extra');
+        const id = row.dataset.segId;
 
-        textInput.style.display = (type === 'text' || type === 'flash') ? '' : 'none';
-        colorSelect.style.display = (type === 'text' || type === 'flash') ? '' : 'none';
+        textInput.hidden = colorSelect.hidden = !(type === 'text' || type === 'flash');
         textInput.placeholder = type === 'flash' ? 'Flash text...' : 'Enter text...';
 
         let extraHtml = '';
         if (type === 'pause') {
             const dur = extraDiv.dataset.duration || '2';
-            extraHtml = `<label>Duration (s):</label><input type="number" class="seg-duration" min="1" max="255" value="${dur}">`;
+            extraHtml = `<label for="${id}-duration">Duration (s):</label><input type="number" id="${id}-duration" class="seg-duration" min="1" max="255" value="${dur}">`;
         } else if (type === 'fast_blink' || type === 'slow_blink') {
             const times = extraDiv.dataset.times || '3';
-            extraHtml = `<label>Times:</label><input type="number" class="seg-times" min="1" max="255" value="${times}">`;
+            extraHtml = `<label for="${id}-times">Times:</label><input type="number" id="${id}-times" class="seg-times" min="1" max="255" value="${times}">`;
         } else if (type === 'flash') {
             const dur = extraDiv.dataset.duration || '2';
             const scrollOff = extraDiv.dataset.scrollOff === 'true';
-            extraHtml = `<label>Hold (s):</label><input type="number" class="seg-duration" min="1" max="255" value="${dur}">
-                <div class="checkbox-group"><input type="checkbox" class="seg-scroll-off" ${scrollOff ? 'checked' : ''}><label>Scroll off</label></div>`;
+            extraHtml = `<label for="${id}-duration">Hold (s):</label><input type="number" id="${id}-duration" class="seg-duration" min="1" max="255" value="${dur}">
+                <div class="checkbox-group"><input type="checkbox" id="${id}-scroll-off" class="seg-scroll-off" ${scrollOff ? 'checked' : ''}><label for="${id}-scroll-off">Scroll off</label></div>`;
         }
         extraDiv.innerHTML = extraHtml;
-        extraDiv.style.display = extraHtml ? '' : 'none';
+        extraDiv.hidden = !extraHtml;
     }
 
     function addSegmentRow(opts = {}) {
         const { text = '', color = 'WHITE', type = 'text', duration = 2, times = 3, scroll_off = false } = opts;
+        const id = `seg${++segmentCounter}`;
         const row = document.createElement('div');
         row.className = 'segment-row';
+        row.dataset.segId = id;
         row.innerHTML = `
-            <div class="segment-main">
-                <div class="seg-top-row">
-                    <select class="seg-type">${TYPE_OPTIONS}</select>
-                    <button type="button" class="btn btn-small btn-danger btn-remove">X</button>
-                </div>
-                <input type="text" class="seg-text" placeholder="Enter text..." maxlength="200" value="${escapeAttr(text)}">
-                <select class="seg-color">${COLOR_OPTIONS}</select>
+            <div class="seg-top-row">
+                <select class="seg-type" aria-label="Segment type">${TYPE_OPTIONS}</select>
+                <button type="button" class="btn btn-small btn-danger btn-remove" aria-label="Remove segment">X</button>
             </div>
+            <input type="text" class="seg-text" aria-label="Segment text" placeholder="Enter text..." maxlength="200" value="${escapeAttr(text)}">
+            <select class="seg-color" aria-label="Segment color">${COLOR_OPTIONS}</select>
             <div class="segment-extra" data-duration="${duration}" data-times="${times}" data-scroll-off="${scroll_off}"></div>
         `;
         row.querySelector('.seg-type').value = type;
         row.querySelector('.seg-color').value = color;
         row.querySelector('.btn-remove').addEventListener('click', () => {
+            const next = row.nextElementSibling || row.previousElementSibling;
             row.remove();
             if (segmentsContainer.children.length === 0) addSegmentRow();
+            // Keep focus in the segment list instead of dropping it on the page
+            (next || segmentsContainer.firstElementChild).querySelector('.seg-type').focus();
         });
         row.querySelector('.seg-type').addEventListener('change', () => updateSegmentFields(row));
         segmentsContainer.appendChild(row);
         updateSegmentFields(row);
+        return row;
     }
 
-    document.getElementById('addSegmentBtn').addEventListener('click', () => addSegmentRow());
+    document.getElementById('addSegmentBtn').addEventListener('click', () => {
+        addSegmentRow().querySelector('.seg-type').focus();
+    });
 
     function getSegments() {
         const rows = segmentsContainer.querySelectorAll('.segment-row');
@@ -280,8 +277,9 @@
             return;
         }
 
-        textList.innerHTML = texts.map(t => `
-            <div class="text-item">
+        // role="list" keeps list semantics in Safari after list-style: none
+        textList.innerHTML = `<ul class="plain-list" role="list" aria-labelledby="storedTitle">${texts.map(t => `
+            <li class="text-item">
                 <div class="text-content">${renderSegmentBadges(t.segments)}</div>
                 <div class="text-meta">
                     <span class="badge badge-color">BG: ${t.background}</span>
@@ -290,19 +288,30 @@
                     <span class="badge badge-color">#${t.id}</span>
                 </div>
                 <div class="text-actions">
-                    <button class="btn btn-small" onclick="addToQueue(${t.id})">Add to Queue</button>
-                    <button class="btn btn-small btn-secondary" onclick="editText(${t.id})">Edit</button>
-                    <button class="btn btn-small btn-danger" onclick="deleteText(${t.id})">Delete</button>
+                    <button type="button" class="btn btn-small" data-action="queue" data-id="${t.id}">Add to Queue <span class="visually-hidden">text #${t.id}</span></button>
+                    <button type="button" class="btn btn-small btn-secondary" data-action="edit" data-id="${t.id}">Edit <span class="visually-hidden">text #${t.id}</span></button>
+                    <button type="button" class="btn btn-small btn-danger" data-action="delete" data-id="${t.id}">Delete <span class="visually-hidden">text #${t.id}</span></button>
                 </div>
-            </div>
-        `).join('');
+            </li>
+        `).join('')}</ul>`;
     }
+
+    // One delegated listener instead of inline onclick handlers
+    textList.addEventListener('click', (e) => {
+        const button = e.target.closest('button[data-action]');
+        if (!button) return;
+        const id = parseInt(button.dataset.id);
+        if (button.dataset.action === 'queue') addToQueue(id);
+        else if (button.dataset.action === 'edit') editText(id);
+        else if (button.dataset.action === 'delete') deleteText(id);
+    });
 
     textForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const segments = getSegments();
         if (segments.length === 0) {
             showStatus(textStatus, false, 'Please add at least one segment');
+            segmentsContainer.querySelector('.seg-text:not([hidden]), .seg-type')?.focus();
             return;
         }
         const data = {
@@ -316,6 +325,8 @@
         const url = id ? `/api/texts/${id}` : '/api/texts';
         const method = id ? 'PUT' : 'POST';
 
+        // Prevent a double post while the request is in flight
+        submitBtn.disabled = true;
         try {
             const response = await fetch(url, {
                 method: method,
@@ -332,6 +343,8 @@
             }
         } catch (err) {
             showStatus(textStatus, false, 'Connection error');
+        } finally {
+            submitBtn.disabled = false;
         }
     });
 
@@ -339,7 +352,7 @@
         textForm.reset();
         editId.value = '';
         submitBtn.textContent = 'Add Text';
-        cancelBtn.style.display = 'none';
+        cancelBtn.hidden = true;
         speedPicker.set(DEFAULT_SPEED);
         setSegments([]);
     }
@@ -358,8 +371,8 @@
                 document.getElementById('textFont').value = t.font;
                 speedPicker.set(t.speed);
                 submitBtn.textContent = 'Update Text';
-                cancelBtn.style.display = 'block';
-                const firstInput = segmentsContainer.querySelector('input');
+                cancelBtn.hidden = false;
+                const firstInput = segmentsContainer.querySelector('input:not([hidden])');
                 if (firstInput) firstInput.focus();
             }
         } catch (err) {
@@ -368,12 +381,19 @@
     }
 
     async function deleteText(id) {
-        if (!confirm('Delete this text?')) return;
+        const confirmed = await confirmAction({
+            title: `Delete text #${id}?`,
+            message: 'It is also removed from the display queue.',
+            confirmLabel: 'Delete',
+        });
+        if (!confirmed) return;
         try {
             const response = await fetch(`/api/texts/${id}`, { method: 'DELETE' });
             if (response.ok) {
                 showStatus(textStatus, true, 'Text deleted!');
-                loadTexts();
+                await loadTexts();
+                // The Delete button is gone, so put focus somewhere sensible
+                document.getElementById('storedTitle').focus();
             } else {
                 showStatus(textStatus, false, 'Failed to delete');
             }

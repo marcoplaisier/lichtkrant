@@ -3,15 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
     <title>Lichtkrant - Connected</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <style>
+        :root { color-scheme: dark; }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
             background: #1a1a2e;
             color: #eee;
-            min-height: 100vh;
+            min-height: 100dvh;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -41,16 +43,19 @@
             border-radius: 10px;
             font-size: 18px;
             font-weight: bold;
-            transition: transform 0.1s;
         }
-        .open-btn:active { transform: scale(0.96); }
+        .open-btn:focus-visible { outline: 3px solid #00ff88; outline-offset: 3px; }
+        @media (prefers-reduced-motion: no-preference) {
+            .open-btn { transition: scale 0.1s; }
+            .open-btn:active { scale: 0.96; }
+        }
     </style>
 </head>
 <body>
-    <div class="welcome">
+    <main class="welcome">
         <h1>Lichtkrant</h1>
         <p>Connected! Tap the button below to open the full interface in your browser.</p>
         <a class="open-btn" href="/">Open Lichtkrant</a>
-    </div>
+    </main>
 </body>
 </html>

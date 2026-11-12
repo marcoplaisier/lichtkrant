@@ -4,41 +4,28 @@
 {% block title %}Lichtkrant - Configuration{% endblock %}
 
 {% block extra_style %}
-        input[type="datetime-local"] {
-            width: 100%;
-            padding: 12px;
-            border: 2px solid #333;
-            border-radius: 8px;
-            background: #16213e;
-            color: #fff;
-            font-size: 16px;
-            color-scheme: dark;
-        }
-        input[type="datetime-local"]:focus {
-            outline: none;
-            border-color: #00ff88;
-        }
         .clock {
             font-family: monospace;
             font-size: 1.6em;
-            color: #00ff88;
+            color: var(--accent);
         }
-        .hint { color: #9ca3af; font-size: 13px; }
+        .field-label { font-weight: bold; color: var(--label); margin-bottom: 8px; }
+        .hint { color: var(--text-muted); font-size: 13px; }
         .button-row { display: flex; gap: 10px; flex-wrap: wrap; }
         .button-row button { flex: 1; min-width: 180px; }
         .brightness-levels { display: flex; gap: 6px; }
         .brightness-level {
             flex: 1;
             padding: 12px 6px;
-            background: #16213e;
-            border: 2px solid #333;
-            color: #aaa;
+            background: var(--surface);
+            border: 2px solid var(--border);
+            color: var(--label);
             font-size: 14px;
         }
-        .brightness-level.selected {
-            background: #00ff88;
-            border-color: #00ff88;
-            color: #1a1a2e;
+        .brightness-level[aria-pressed="true"] {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--on-accent);
         }
 {% endblock %}
 
@@ -50,12 +37,12 @@
         The <code>{{ '{{date}}' }}</code> and <code>{{ '{{time}}' }}</code>
         template variables use the clock shown here.
     </p>
-    <label>Current time on the Lichtkrant</label>
-    <div class="clock" id="piClock">Loading...</div>
+    <div class="field-label" id="piClockLabel">Current time on the Lichtkrant</div>
+    <time class="clock" id="piClock" aria-labelledby="piClockLabel">Loading...</time>
     <div class="hint" id="piTimezone"></div>
 </div>
 
-<form id="timeForm">
+<form id="timeForm" aria-label="Set date and time">
     <div class="form-group">
         <label for="newTime">New date and time</label>
         <input type="datetime-local" id="newTime" name="newTime" step="1" required>
@@ -66,7 +53,7 @@
     </div>
 </form>
 
-<div id="status" class="status" style="display: none;"></div>
+<div id="status" class="status" role="status"></div>
 
 <div class="card" style="margin-top: 30px;">
     <h2 style="margin-top: 0;">Display Brightness</h2>
@@ -75,12 +62,12 @@
         used from the next text the display shows.
     </p>
     <div class="brightness-levels" id="brightnessLevels" role="group" aria-label="Display brightness">
-        <button type="button" class="brightness-level" data-level="1">1 Dimmest</button>
-        <button type="button" class="brightness-level" data-level="2">2</button>
-        <button type="button" class="brightness-level" data-level="3">3</button>
-        <button type="button" class="brightness-level" data-level="4">4 Brightest</button>
+        <button type="button" class="brightness-level" data-level="1" aria-pressed="false">1 Dimmest</button>
+        <button type="button" class="brightness-level" data-level="2" aria-pressed="false">2</button>
+        <button type="button" class="brightness-level" data-level="3" aria-pressed="false">3</button>
+        <button type="button" class="brightness-level" data-level="4" aria-pressed="false">4 Brightest</button>
     </div>
-    <div id="brightnessStatus" class="status" style="display: none;"></div>
+    <div id="brightnessStatus" class="status" role="status"></div>
 </div>
 {% endblock %}
 
@@ -107,8 +94,9 @@
     function tick() {
         if (piOffsetMs === null) return;
         const piNow = new Date(Date.now() + piOffsetMs);
-        document.getElementById('piClock').textContent =
-            toLocalIso(piNow).replace('T', ' ');
+        const clock = document.getElementById('piClock');
+        clock.dateTime = toLocalIso(piNow);
+        clock.textContent = toLocalIso(piNow).replace('T', ' ');
     }
 
     async function loadPiTime() {
@@ -149,7 +137,6 @@
     function showBrightness(level) {
         brightnessButtons.forEach(b => {
             const selected = parseInt(b.dataset.level) === level;
-            b.classList.toggle('selected', selected);
             b.setAttribute('aria-pressed', selected);
         });
     }

@@ -95,7 +95,7 @@ Stock prices are cached for 5 minutes. Failed lookups show `SYMBOL:N/A` and are 
 ### Prerequisites
 
 - Raspberry Pi 3B or Pi 5 running Raspberry Pi OS (Bookworm)
-- Python 3.11+
+- Python 3.11.5+ (Bookworm ships 3.11.2; `uv sync` then downloads a suitable Python itself)
 - SPI enabled
 - The Lichtkrant display hardware connected via SPI
 

@@ -2,7 +2,7 @@
 name = "lichtkrant"
 version = "0.1.0"
 description = "Raspberry Pi controller for LED scrolling display"
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 dependencies = [
     "flask>=3.0.0",
     "qrcode[pil]>=7.4",
